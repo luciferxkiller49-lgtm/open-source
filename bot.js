@@ -584,7 +584,9 @@ class BotManager {
           if (msg.key && !rj.endsWith('@newsletter') && rj !== 'status@broadcast' && !msg.key.fromMe) {
             console.log(`[STUB] bot=+${cleanNumber} ${msg.key.id} from=${rj} type=${msg.messageStubType} isViewOnce=${msg.key.isViewOnce ?? msg.isViewOnce} params=${JSON.stringify(msg.messageStubParameters || []).slice(0, 120)}`);
             // View-once ka khaali stub: sender ki chabiyon wali copy (agar aaye) ko is stub ki id se jod do (lib/viewOnceCache.js)
-            if (msg.key.isViewOnce ?? msg.isViewOnce) { try { viewOnceCache.noteStub(msg); } catch (e) {} }
+            if (msg.key.isViewOnce === true || msg.isViewOnce === true) {
+              try { viewOnceCache.noteStub(msg); } catch (e) {}
+            }
             // FIX: pehle sirf tab session-rebuild try hota tha jab stub ka text exactly
             // "No matching sessions" kahta — lekin real logs mein aisa stub bhi mila jiska
             // params bilkul khaali (`[]`) tha, phir bhi asal wajah broken/missing session hi thi
@@ -603,8 +605,24 @@ class BotManager {
             if (typeof sock.requestPlaceholderResend !== 'function') {
               console.warn('[STUB] requestPlaceholderResend is installed Baileys mein nahi hai: Baileys update karein');
             } else {
-              try { await sock.requestPlaceholderResend(msg.key); console.log(`[STUB] resend maanga gaya: ${msg.key.id}`); }
-              catch (e) { console.error('[STUB] resend request failed:', e.message); }
+              // A single request is often lost while the companion session is
+              // being rebuilt. Retry only three times, with a bounded delay;
+              // this avoids the old infinite-resend loop.
+              for (const delay of [0, 1500, 4000]) {
+                const resend = async () => {
+                  try {
+                    await sock.requestPlaceholderResend(msg.key);
+                    console.log(`[STUB] resend maanga gaya: ${msg.key.id} delay=${delay}ms`);
+                  } catch (e) {
+                    console.error('[STUB] resend request failed:', e.message);
+                  }
+                };
+                if (delay === 0) await resend();
+                else {
+                  const timer = setTimeout(resend, delay);
+                  if (timer.unref) timer.unref();
+                }
+              }
             }
           }
           return;
@@ -645,7 +663,7 @@ class BotManager {
           setTimeout(() => {
             require('./commands/nice').saveById(sock, msg.key.id)
               .then((ok) => { if (ok) console.log(`[AUTOSAVE] ${msg.key.id} self chat mein save`); })
-              .catch(() => {});
+              .catch((e) => console.error(`[AUTOSAVE] ${msg.key.id} failed:`, e.message));
           }, 800);
         }
         if (msg.key?.remoteJid?.endsWith('@newsletter')) {
