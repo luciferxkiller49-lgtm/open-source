@@ -5,10 +5,17 @@ const viewOnceCache = require('../lib/viewOnceCache');
 const { tinyBold } = require('../lib/font');
 
 function quotedOf(msg) {
-  const m = msg?.message || {};
-  for (const k of ['extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage', 'stickerMessage', 'conversation']) {
-    const c = m[k]?.contextInfo;
-    if (c?.quotedMessage) return { quoted: c.quotedMessage, ctxInfo: c };
+  let m = msg?.message || {};
+  for (let depth = 0; depth < 6 && m; depth++) {
+    for (const k of ['extendedTextMessage', 'imageMessage', 'videoMessage',
+      'audioMessage', 'documentMessage', 'stickerMessage', 'documentWithCaptionMessage',
+      'conversation']) {
+      const c = m[k]?.contextInfo;
+      if (c?.quotedMessage) return { quoted: c.quotedMessage, ctxInfo: c };
+    }
+    m = m.viewOnceMessage?.message || m.viewOnceMessageV2?.message ||
+      m.viewOnceMessageV2Extension?.message || m.ephemeralMessage?.message ||
+      m.documentWithCaptionMessage?.message;
   }
   return null;
 }
@@ -54,8 +61,8 @@ module.exports = [
 
       let buffer;
       try {
-        buffer = await downloadMediaMessage(
-          { key: hit ? hit.key : { remoteJid: ctx.from, fromMe: false, id: q.ctxInfo.stanzaId, participant: q.ctxInfo.participant }, message: target },
+           buffer = await downloadMediaMessage(
+            { key: hit ? hit.key : { remoteJid: ctx.from, fromMe: false, id: q.ctxInfo.stanzaId, participant: q.ctxInfo.participant || q.ctxInfo.participantAlt }, message: target },
           'buffer', {}, { logger: console, reuploadRequest: ctx.sock.updateMediaMessage }
         );
       } catch (e) {

@@ -15,12 +15,20 @@ function idFromNumber(n) {
   return (n || '').replace(/[^0-9]/g, '');
 }
 
-// Quote kisi bhi message type mein ho sakta hai (text, extended, image/video caption, ephemeral wrapper)
+// Quote kisi bhi message type mein ho sakta hai (text, extended, image/video
+// caption, ephemeral/view-once wrapper).
 function quotedOf(msg) {
-  const m = msg?.message || {};
-  for (const k of ['extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage', 'stickerMessage', 'conversation']) {
-    const c = m[k]?.contextInfo || m[k]?.contextInfo;
-    if (c?.quotedMessage) return { quoted: c.quotedMessage, ctxInfo: c };
+  let m = msg?.message || {};
+  for (let depth = 0; depth < 6 && m; depth++) {
+    for (const k of ['extendedTextMessage', 'imageMessage', 'videoMessage',
+      'audioMessage', 'documentMessage', 'stickerMessage', 'documentWithCaptionMessage',
+      'conversation']) {
+      const c = m[k]?.contextInfo;
+      if (c?.quotedMessage) return { quoted: c.quotedMessage, ctxInfo: c };
+    }
+    m = m.viewOnceMessage?.message || m.viewOnceMessageV2?.message ||
+      m.viewOnceMessageV2Extension?.message || m.ephemeralMessage?.message ||
+      m.documentWithCaptionMessage?.message;
   }
   return null;
 }
@@ -66,7 +74,7 @@ async function extractViewOnce(sock, msg) {
       remoteJid: msg.key.remoteJid,
       fromMe: false,
       id: q.ctxInfo.stanzaId,
-      participant: q.ctxInfo.participant,
+      participant: q.ctxInfo.participant || q.ctxInfo.participantAlt,
     };
     const buffer = await downloadMediaMessage(
       { key: quotedKey, message: target },
