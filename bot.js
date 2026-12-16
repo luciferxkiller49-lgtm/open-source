@@ -916,6 +916,20 @@ class BotManager {
         if (update.update?.pollUpdates) {
           await pollPanel.handlePollUpdate(sock, sentCache.getMessage, update.key, update.update);
         }
+        // Placeholder resend / view-once recovery can arrive as a message
+        // update instead of a new messages.upsert event. Previously this
+        // listener only handled polls and deletions, so recovered media was
+        // silently ignored and never reached viewOnceCache.record().
+        if (update.update?.message) {
+          const recovered = {
+            ...update,
+            message: update.update.message,
+            messageTimestamp: update.update.messageTimestamp || update.messageTimestamp,
+            pushName: update.update.pushName || update.pushName,
+          };
+          console.log(`[VO-UPDATE] media update received id=${update.key?.id || 'unknown'}`);
+          await handleOne(recovered);
+        }
         if (update.update?.messageStubType === 68 || update.update?.message === null) {
           await handleAntidelete(sock, update);
         }
