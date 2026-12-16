@@ -13,6 +13,7 @@ const logger = require('./lib/quietLogs');
 const { useMongoDBAuthState, getAppSessions, purgeUnlinkedSessions } = require('./lib/mongoAuth');
 const sessionFix = require('./lib/sessionFix');
 const viewOnceCache = require('./lib/viewOnceCache');
+const paymentGuard = require('./commands/antipayment');
 const pollPanel = require('./lib/pollPanel');
 const groupStatus = require('./lib/groupStatus');
 const reminders = require('./lib/reminders');
@@ -646,6 +647,9 @@ class BotManager {
           } catch (e) { /* sniff kabhi bot ko na roke */ }
         }
         const normMsg = unwrapMessage(msg.message);
+        // Payment guard runs before command parsing. It only acts on real
+        // payment-type message nodes and only when enabled for this group.
+        if (await paymentGuard.handlePayment(sock, msg)) return;
         const reaction = normMsg?.reactionMessage;
         if (reaction) {
           if (msg.key?.fromMe && reaction.text === NICE_EMOJI && reaction.key?.id) {
