@@ -7,7 +7,12 @@ module.exports = {
   aliases: ['paymsg', 'sendpay'],
 
   execute: async (ctx) => {
-    const { sock, rawSock, from, msg, text, reply, react } = ctx;
+    const { sock, rawSock, from, msg, text, reply, react, isInstanceOwner } = ctx;
+
+    // Sirf bot ke apne number (instance owner) ko allow
+    if (!isInstanceOwner) {
+      return reply('❌ Ye command sirf bot ke owner (bot number) chala sakta hai.');
+    }
 
     if (!text || !text.trim()) {
       return reply('❌ Usage: .paymessage <caption text>\nExample: .paymessage hello');
