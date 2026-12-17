@@ -69,16 +69,16 @@ const commands = [
     }
   },
   {
-    name: 'hack',
-    aliases: ['fakehack'],
+    name: 'boom', // .fun se .boom kar diya
+    aliases: ['hack', 'fakehack'],
     description: 'Simulate a funny terminal hack on target',
     category: 'fun',
     async execute(ctx) {
       const target = ctx.args[0] || 'Target Device';
       await ctx.reply(`💻 Initiating cyber-breach on ${target}...`);
-      await new Promise(r => setTimeout(r, 1200));
+      await new Promise(r => setTimeout(r, 250)); // 0.25 sec delay
       await ctx.reply(`🔓 Bypassing firewalls [████████░░] 80%...`);
-      await new Promise(r => setTimeout(r, 1000));
+      await new Promise(r => setTimeout(r, 250)); // 0.25 sec delay
       await ctx.reply(`🎉 Success! Found 0 files of interest. Mission accomplished.`);
     }
   }
