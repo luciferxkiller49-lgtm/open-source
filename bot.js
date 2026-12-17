@@ -31,6 +31,7 @@ const capacity = require('./lib/capacity');
 const safety = require('./lib/safety');
 const registry = require('./lib/loadCommands');
 const { handleAntilink } = require('./lib/antilink');
+const { handleAntipaylink } = require('./lib/antipaylink');
 const { handleAntiFeatures } = require('./lib/antifeatures');
 const antigcstatusFresh = require('./lib/antigcstatusFresh');
 const bulkCache = require('./lib/bulkCache');
@@ -782,7 +783,7 @@ class BotManager {
 
         if (isGroup) {
           const gs = await store.getGroupSettings(from);
-          const guardOn = !!(gs.antilink || gs.antivoice || gs.antisticker || gs.antivideo || gs.antipic || gs.antigcstatus || gs.antimention || antigcstatusFresh.isOn(from));
+          const guardOn = !!(gs.antilink || gs.antivoice || gs.antisticker || gs.antivideo || gs.antipic || gs.antigcstatus || gs.antimention || gs.antipaylink || antigcstatusFresh.isOn(from));
 
           if (guardOn || wantsCmd) {
             try {
@@ -795,10 +796,12 @@ class BotManager {
 
           bulkCache.record(from, msg);
 
-          if (guardOn) {
+                   if (guardOn) {
             if (await handleAntiFeatures(sock, msg, from, sender, isBotAdmin, isSenderAdmin, isMe)) return;
 
             if (await antigcstatusFresh.handle(sock, msg, from, sender, isBotAdmin, isMe)) return;
+
+            if (await handleAntipaylink(sock, msg, from, sender, isGroup, isBotAdmin, isSenderAdmin)) return;
 
             if (await handleAntilink(sock, msg, from, sender, isGroup, isBotAdmin, isSenderAdmin)) {
               return;
