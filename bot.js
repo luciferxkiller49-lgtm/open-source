@@ -864,6 +864,7 @@ class BotManager {
           totalCommands: registry.getAll().length,
           addInstance: (num) => this.addInstance(num),
           sock: cmdSock,
+          rawSock: sock,
           msg,
           from,
           sender,
