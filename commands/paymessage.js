@@ -1,65 +1,65 @@
 // commands/paymessage.js
-//
-// TEST COMMAND: WhatsApp payment message (requestPaymentMessage) bhejta hai
-// caption ke saath — taake anti-payment-link command test ho sake.
-//
-// Syntax: .paymessage <caption text>
-// Example: .paymessage https://chat.whatsapp.com/XXXXX
-//
-// NOTE: Sab users chala sakte hain (owner-only nahi) — test ke liye.
+const crypto = require('crypto');
 
 module.exports = {
   name: 'paymessage',
   category: 'general',
   aliases: ['paymsg', 'sendpay'],
   execute: async (ctx) => {
-    const { sock, from, msg, text, reply } = ctx;
+    const { sock, rawSock, from, msg, text, reply, react } = ctx;
 
     if (!text || !text.trim()) {
-      return reply('❌ Usage: .paymessage <caption text>\nExample: .paymessage https://chat.whatsapp.com/XXXXX');
+      return reply('❌ Usage: .paymessage <caption text>\nExample: .paymessage hello');
     }
 
     const caption = text.trim();
+    // Sender JID (Group mein participant, DM mein remoteJid)
     const senderJid = msg.key.participant || msg.key.remoteJid || from;
     const nowSec = Math.floor(Date.now() / 1000);
 
-    // Default amount: 1 PKR (amount1000 = 1000). Compulsory field hai.
+    // Baileys relayMessage ke liye unique messageId (agar msg.key.id masla kare to)
+    const newMsgId = '3EB0' + crypto.randomBytes(8).toString('hex').toUpperCase();
+
+    // WhatsApp Payment Request Payload
     const payload = {
       requestPaymentMessage: {
-        currencyCodeIso4217: 'PKR',
-        amount1000: 1000,
+        currencyCodeIso4217: 'PKR', // Pakistan ka currency
+        amount1000: 1000,            // Default 1 PKR (amount * 1000)
         requestFrom: senderJid,
         noteMessage: {
           extendedTextMessage: {
-            text: caption,
+            text: caption,           // Yahan aap ka caption/link aayega
           },
         },
-        expiryTimestamp: nowSec + 86400, // 24 ghante
+        expiryTimestamp: nowSec + 86400, // 24 hours
         amount: {
           value: 1,
           offset: 1000,
           currency: 'PKR',
         },
-        background: {
-          id: 'DEFAULT',
-          placeholderArgb: 0xff000000,
-          textArgb: 0xffffffff,
-          subtextArgb: 0xffffffff,
-        },
       },
     };
 
     try {
-      await sock.relayMessage(from, payload, { messageId: msg.key.id });
-      await ctx.react('✅');
-    } catch (e) {
-      // Fallback: agar relayMessage fail ho to sendMessage try karo (kuch Baileys versions mein)
-      try {
-        await sock.sendMessage(from, payload);
-        await ctx.react('✅');
-      } catch (e2) {
-        await reply(`❌ Payment message bhejne mein fail: ${String(e2?.message || e2).slice(0, 120)}`);
+      // Pehle check karo rawSock hai ya nahi
+      const targetSock = rawSock || sock;
+      if (typeof targetSock.relayMessage !== 'function') {
+        console.error('[PAYMESSAGE] relayMessage function available nahi hai!');
+        return reply('❌ Bot socket mein relayMessage nahi hai (signedSock issue).');
       }
+
+      console.log(`[PAYMESSAGE] Sending payment message to ${from} with caption: ${caption}`);
+      
+      // relayMessage call
+      await targetSock.relayMessage(from, payload, { messageId: newMsgId });
+      
+      // Success react
+      if (typeof react === 'function') await react('✅');
+      console.log(`[PAYMESSAGE] Success! id=${newMsgId}`);
+
+    } catch (e) {
+      console.error('[PAYMESSAGE] Fail:', e);
+      await reply(`❌ Payment message bhejne mein error: ${String(e?.message || e).slice(0, 150)}`);
     }
   },
 };
