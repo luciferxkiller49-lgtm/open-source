@@ -2,6 +2,7 @@
 // Number ke saath country code na ho to bot Pakistan maan leta hai (03xx -> 923xx, 3xx -> 923xx).
 // Ek hi message mein: member ka tag, "your pair is generated", aur pairing code wala template.
 const config = require('../config');
+const { senderPN } = require('../lib/jid');
 
 const digits = (s) => String(s || '').replace(/[^0-9]/g, '');
 
@@ -34,11 +35,23 @@ const pairCmd = {
   category: 'general',
   async execute(ctx) {
     const { sock, msg, from } = ctx;
+
     // Tag ke liye phone number wala JID (LID ki bajaye) pehle
-    // (DM mein LID ho to asli number remoteJidAlt mein hota hai)
     const senderJid = msg.key.participantAlt || msg.key.remoteJidAlt || msg.key.participant || msg.key.remoteJid || from;
     const raw = (ctx.args || [])[0];
-    const num = normalizeNumber(raw || msg.key.participantAlt || msg.key.remoteJidAlt || (from.endsWith('@s.whatsapp.net') ? from : ''));
+
+    // Number: agar args mein diya hai to wahi, warna senderPN se nikalo (group/DM dono mein)
+    let num = raw ? normalizeNumber(raw) : '';
+    if (!num) {
+      const senderDigits = await senderPN(ctx.sock, msg).catch(() => '');
+      num = normalizeNumber(
+        senderDigits ||
+        msg.key.participantAlt ||
+        msg.key.remoteJidAlt ||
+        (from.endsWith('@s.whatsapp.net') ? from : '')
+      );
+    }
+
     if (!/^\d{11,15}$/.test(num)) {
       throw new Error(raw
         ? 'Sahi number likhein, country code ke saath. Misal: .pair 923001234567 ya .pair 03001234567'
