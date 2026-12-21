@@ -20,7 +20,7 @@
     "pino": "^9.3.2",
     "sharp": "^0.33.5",
     "youtubei.js": "latest",
-    "chama-yt-scraper": "^1.1.0",
+    "chama-yt-scraper": "^1.1.0"
   },
   "keywords": [
     "whatsapp-bot",
