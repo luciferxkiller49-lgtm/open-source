@@ -62,21 +62,20 @@ console.log(`[BOT-MGR] Baileys version: ${BAILEYS_VERSION}`);
 // try karna hai, production par nahi (Android identity se pairing-code reject ho sakta hai,
 // channel-follow toot sakta hai, aur ban ka khatra bhi zyada hai — maintainer ne khud kaha
 // companion-mode ki support adhoori hai).
-function pickBrowser() {
-  const want = String(process.env.WA_BROWSER || 'web').toLowerCase();
-  if (want === 'android') {
-    if (Browsers && typeof Browsers.android === 'function') return Browsers.android(process.env.WA_ANDROID_VERSION || '13');
-    console.warn('[BROWSER] WA_BROWSER=android hai lekin is Baileys version mein Browsers.android nahi mila: purani (web) identity chal rahi hai.');
+function pickBrowser(registered) {
+  // Pairing (naya number) -> Safari (pairing code reliably chalta hai)
+  // Paired (connect ho chuka) -> Android (view-once media milta hai)
+  if (registered) {
+    if (Browsers && typeof Browsers.android === 'function') {
+      return Browsers.android(process.env.WA_ANDROID_VERSION || '13');
+    }
   }
-  if (want === 'safari') {
-    if (Browsers && typeof Browsers.macOS === 'function') return Browsers.macOS('Safari');
-    console.warn('[BROWSER] WA_BROWSER=safari hai lekin Browsers.macOS nahi mila: purani (web) identity chal rahi hai.');
+  if (Browsers && typeof Browsers.macOS === 'function') {
+    return Browsers.macOS('Safari');
   }
   return ['Ubuntu', 'Chrome', '20.0.04'];
 }
-const WA_BROWSER = pickBrowser();
-console.log(`[BOT-MGR] Browser identity: ${WA_BROWSER.join(' / ')}`);
-
+console.log(`[BOT-MGR] Browser will be chosen dynamically (Safari for pairing, Android after linked)`);
 const MAX_MSG_AGE_SEC = parseInt(process.env.MAX_MSG_AGE_SEC || '90', 10);
 // View-once ka auto-save ab default band (har message par Mongo/CPU kharch hota tha). Sirf .nice / .vv par kaam hota hai.
 // Purana auto-save chahiye to Config Var: VIEWONCE_AUTOSAVE=1
