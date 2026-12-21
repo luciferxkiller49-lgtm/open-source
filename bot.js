@@ -327,13 +327,18 @@ class BotManager {
 
     const version = await getWaVersion();
 
+    // Naya number (pairing) -> Safari; pehle se paired -> Android
+    const isRegistered = !!(state?.creds?.registered || state?.creds?.me?.id);
+    const chosenBrowser = pickBrowser(isRegistered);
+    console.log(`[BOT-MGR] +${cleanNumber}: browser = ${chosenBrowser.join(' / ')} (registered=${isRegistered})`);
+
     const sentCache = createSentCache(parseInt(process.env.SENT_CACHE || '40', 10));
     const sock = makeWASocket({
       ...(version ? { version } : {}),
       logger,
       printQRInTerminal: false,
       auth: state,
-      browser: WA_BROWSER,
+      browser: chosenBrowser,
       markOnlineOnConnect: true,
       syncFullHistory: false,
       shouldSyncHistoryMessage: () => false,
