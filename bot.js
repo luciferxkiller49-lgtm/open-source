@@ -811,10 +811,13 @@ class BotManager {
         const cmd = registry.find(trigger);
         if (!cmd) return;
 
-        const senderDigits = senderDigits0; // asli phone number (upar senderPN se)
+               const senderDigits = senderDigits0; // asli phone number (upar senderPN se)
         const isOwner = isMe || config.isOwnerNumber(senderDigits);
+        const isInstanceOwnerCheck = isMe || senderDigits === botNumber || inList(instanceSettings.sudoList);
 
-        if (instanceSettings.mode === 'private' && !isOwner && trigger !== 'pair' && registry.find(trigger)?.category !== 'sad sang') {
+        // Private mode: sirf bot ka apna number (isInstanceOwner) ya developer (isOwner) chala sake
+        // .pair sab ke liye open hai (bina number ke bhi kaam kare)
+        if (instanceSettings.mode === 'private' && !isOwner && !isInstanceOwnerCheck && trigger !== 'pair' && registry.find(trigger)?.category !== 'sad sang') {
           return;
         }
 
