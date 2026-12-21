@@ -2,8 +2,7 @@ const axios = require('axios');
 const { Readable } = require('node:stream');
 const { createLimiter } = require('../lib/limiter');
 
-// Downloads par load control: ek waqt mein sirf DL_CONCURRENCY (default 2) download, aur har download par time limit
-// (DL_TIMEOUT_MS, default 120s). 50 users ek saath .song/.video lagayen to dyno ki RAM khatam nahi hogi.
+// ================= LIMITER =================
 const dlLimit = createLimiter(parseInt(process.env.DL_CONCURRENCY || '2', 10));
 const DL_TIMEOUT_MS = Math.max(20000, parseInt(process.env.DL_TIMEOUT_MS || '120000', 10));
 function withTimeout(promise, ms, label) {
@@ -14,55 +13,23 @@ function withTimeout(promise, ms, label) {
   ]).finally(() => clearTimeout(t));
 }
 
-// YouTube download ke liye "youtubei.js" use karte hain (search + download
-// dono isi mein built-in hain). Pehle "@distube/ytdl-core" istemal karne ka
-// socha tha, lekin uske apne docs mein likha hai ke ab wo maintain nahi ho
-// raha aur "youtubei.js" istemal karne ki salah di gayi hai — is liye
-// shuru se hi mazboot wala choose kiya.
+// ================= YOUTUBEI.JS (Primary) =================
 let Innertube = null;
 try {
   ({ Innertube } = require('youtubei.js'));
-} catch (e) {
-  // package.json update hone ke baad deploy nahi hui — neeche is ki wajah se
-  // saaf error milega, crash nahi hoga.
-}
+} catch (e) {}
 
 let ytClientPromise = null;
 function getYtClient() {
   if (!Innertube) return null;
   if (!ytClientPromise) {
-    // FIX: Heroku jaise datacenter IPs YouTube ko "bot jaisa" lagte hain, is
-    // liye wo zyada tar videos par "sign in to confirm you're not a bot"
-    // dikha deta hai — ye video-specific nahi, IP-specific restriction hai,
-    // koi bhi client-type (ANDROID/TV/WEB) isay akela theek nahi karta.
-    // Agar Config Var YOUTUBE_COOKIE set hai (kisi real, logged-in account
-    // se), to wo request ko "asli insaan" jaisa bana deti hai aur ye
-    // restriction zyada tar hat jati hai.
     const cookie = process.env.YOUTUBE_COOKIE || undefined;
     ytClientPromise = Innertube.create(cookie ? { cookie } : {});
   }
   return ytClientPromise;
 }
 
-async function resolveVideoId(query) {
-  const urlMatch = /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/))([A-Za-z0-9_-]{11})/.exec(query);
-  if (urlMatch) return { id: urlMatch[1] };
-
-  const yt = await getYtClient();
-  const search = await withTimeout(yt.search(query, { type: 'video' }), 25000, 'YouTube search');
-  // Sirf wo result jiska sahi video ID ho (channel cards / adhoore results chhod do)
-  const list = [...(search?.videos || []), ...(search?.results || [])];
-  const first = list.find((r) => r && typeof r.id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(r.id));
-  if (!first) return null;
-  return { id: first.id, title: first.title?.text || first.title };
-}
-
-// FIX: sirf "ANDROID" bhi kaafi nahi nikla — kuch videos (khas kar jo
-// YouTube "sign-in to confirm" list mein daal deta hai) har aam client par
-// "login required" dete hain. "TV_EMBEDDED" khaas isi tarah ke videos ke
-// liye bana hai (bina login ke age/region-restricted bhi chal jata hai).
-// Teeno try karte hain, jo pehle chale wahi istemal hota hai.
-const CLIENT_CHAIN = ['ANDROID', 'TV_EMBEDDED', 'IOS', 'MWEB', 'WEB']; // IOS / MWEB extra fallback (koi client na chale to agla)
+const CLIENT_CHAIN = ['ANDROID', 'TV_EMBEDDED', 'IOS', 'MWEB', 'WEB'];
 
 async function getInfoWithFallback(yt, videoId) {
   let lastErr;
@@ -77,7 +44,20 @@ async function getInfoWithFallback(yt, videoId) {
   throw lastErr;
 }
 
-async function downloadAudio(videoId) {
+async function resolveVideoId(query) {
+  const urlMatch = /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/))([A-Za-z0-9_-]{11})/.exec(query);
+  if (urlMatch) return { id: urlMatch[1] };
+
+  const yt = await getYtClient();
+  if (!yt) return null;
+  const search = await withTimeout(yt.search(query, { type: 'video' }), 25000, 'YouTube search');
+  const list = [...(search?.videos || []), ...(search?.results || [])];
+  const first = list.find((r) => r && typeof r.id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(r.id));
+  if (!first) return null;
+  return { id: first.id, title: first.title?.text || first.title };
+}
+
+async function downloadAudioYTI(videoId) {
   const yt = await getYtClient();
   const info = await getInfoWithFallback(yt, videoId);
   const stream = await info.download({ type: 'audio', quality: 'best' });
@@ -91,7 +71,7 @@ async function downloadAudio(videoId) {
   };
 }
 
-async function downloadVideo(videoId) {
+async function downloadVideoYTI(videoId) {
   const yt = await getYtClient();
   const info = await getInfoWithFallback(yt, videoId);
   const stream = await info.download({ type: 'video+audio', quality: 'bestefficiency' });
@@ -105,19 +85,124 @@ async function downloadVideo(videoId) {
   };
 }
 
-// Login / bot-check error par saaf hint: cookie lagi ho to batayein ke wo expire / ghalat hai, warna cookie lagane ka kaha
-function youtubeHint(msg) {
-  if (!/login|not a bot|sign in/i.test(String(msg || ''))) return '';
-  if (process.env.YOUTUBE_COOKIE) {
-    return '\n\n_YOUTUBE_COOKIE lagi hai lekin YouTube ab bhi login maang raha hai. Cookie expire ya ghalat ho sakti hai: logged-in browser se nayi cookie copy karke Config Var mein dalein._';
-  }
-  return '\n\n_Server ka IP YouTube ko bot jaisa lag raha hai. Owner: YOUTUBE_COOKIE Config Var mein logged-in account ki cookie dalein._';
+// ================= CHAMA-YT-SCRAPER (Fallback 1) =================
+let ytScraper = null;
+try {
+  ytScraper = require('chama-yt-scraper');
+} catch (e) {
+  console.warn('[SCRAPER] chama-yt-scraper installed nahi hai — fallback band.');
 }
 
-// ---- Instagram (.instagram/.ig/.igdl) ----
-// kb-downloader.js ke Pinterest/Facebook resolvers jaisa hi free, no-API-key, scrape-based
-// tareeqa: Instagram ka public "embed" page (public posts ke liye login ke bina khulta hai)
-// se video/image URL nikaalte hain. Private ya age-restricted posts is se nahi milenge.
+async function downloadAudioScraper(videoId) {
+  if (!ytScraper) throw new Error('chama-yt-scraper available nahi');
+  const res = await ytScraper.download(`https://www.youtube.com/watch?v=${videoId}`);
+  if (!res?.status || !res.data?.downloads?.length) {
+    throw new Error('Scraper se koi audio link nahi mila');
+  }
+  const audioDl = res.data.downloads.find((d) => /mp3|m4a|audio/i.test(d.format || '')) || res.data.downloads[0];
+  const r = await axios.get(audioDl.url, { responseType: 'arraybuffer', timeout: 60000, maxContentLength: 30 * 1024 * 1024 });
+  return {
+    buffer: Buffer.from(r.data),
+    title: res.data.title || 'audio',
+    durationSec: 0,
+  };
+}
+
+async function downloadVideoScraper(videoId) {
+  if (!ytScraper) throw new Error('chama-yt-scraper available nahi');
+  const res = await ytScraper.download(`https://www.youtube.com/watch?v=${videoId}`);
+  if (!res?.status || !res.data?.downloads?.length) {
+    throw new Error('Scraper se koi video link nahi mila');
+  }
+  const videoDl = res.data.downloads.find((d) => /mp4|video/i.test(d.format || '')) || res.data.downloads[0];
+  const r = await axios.get(videoDl.url, { responseType: 'arraybuffer', timeout: 120000, maxContentLength: 60 * 1024 * 1024 });
+  return {
+    buffer: Buffer.from(r.data),
+    title: res.data.title || 'video',
+    durationSec: 0,
+  };
+}
+
+// ================= FASTSAVER (Fallback 2) =================
+const fastsaver = require('../lib/fastsaver');
+
+// ================= FALLBACK CHAIN =================
+// Order: FastSaver (agar key ho) → youtubei.js → chama-yt-scraper
+async function downloadAudioSmart(videoId, titleHint) {
+  if (!videoId) throw new Error('Koi video nahi mila, doosra naam ya link try karein.');
+  const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+  // 1. FastSaver (agar key ho)
+  if (fastsaver.hasKeys()) {
+    try {
+      const link = await fastsaver.fetchAudioLink(ytUrl);
+      let buffer = null;
+      try { buffer = await fastsaver.downloadAudioBuffer(link); }
+      catch (e) { console.warn('[SONG] FastSaver file download fail:', e.message); }
+      if (buffer) return { buffer, url: null, title: titleHint, durationSec: 0 };
+    } catch (fsErr) {
+      console.warn('[SONG] FastSaver fail:', fsErr.message);
+    }
+  }
+
+  // 2. youtubei.js
+  try {
+    const r = await downloadAudioYTI(videoId);
+    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
+  } catch (ytiErr) {
+    console.warn('[SONG] youtubei.js fail:', ytiErr.message);
+  }
+
+  // 3. chama-yt-scraper
+  try {
+    const r = await downloadAudioScraper(videoId);
+    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
+  } catch (scrErr) {
+    console.warn('[SONG] scraper fail:', scrErr.message);
+  }
+
+  throw new Error('Tamam downloaders fail ho gaye (FastSaver, youtubei.js, scraper).');
+}
+
+async function downloadMediaSmart(videoId, titleHint, format) {
+  if (!videoId) throw new Error('Koi video nahi mila, doosra naam ya link try karein.');
+  const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+  // 1. FastSaver
+  if (fastsaver.hasKeys()) {
+    const maxBytes = format === 'video' ? fastsaver.MAX_VIDEO_BYTES : fastsaver.MAX_AUDIO_BYTES;
+    try {
+      const apiFormat = format === 'video' ? (process.env.FASTSAVER_VIDEO_QUALITY || '480p') : 'audio';
+      const link = await fastsaver.fetchMediaLink(ytUrl, apiFormat);
+      let buffer = null;
+      try { buffer = await fastsaver.downloadMediaBuffer(link, maxBytes); }
+      catch (e) { console.warn(`[${format.toUpperCase()}] FastSaver file download fail:`, e.message); }
+      if (buffer) return { buffer, url: null, title: titleHint, durationSec: 0 };
+    } catch (fsErr) {
+      console.warn(`[${format.toUpperCase()}] FastSaver fail:`, fsErr.message);
+    }
+  }
+
+  // 2. youtubei.js
+  try {
+    const r = format === 'video' ? await downloadVideoYTI(videoId) : await downloadAudioYTI(videoId);
+    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
+  } catch (ytiErr) {
+    console.warn(`[${format.toUpperCase()}] youtubei.js fail:`, ytiErr.message);
+  }
+
+  // 3. chama-yt-scraper
+  try {
+    const r = format === 'video' ? await downloadVideoScraper(videoId) : await downloadAudioScraper(videoId);
+    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
+  } catch (scrErr) {
+    console.warn(`[${format.toUpperCase()}] scraper fail:`, scrErr.message);
+  }
+
+  throw new Error('Tamam downloaders fail ho gaye (FastSaver, youtubei.js, scraper).');
+}
+
+// ================= INSTAGRAM =================
 const IG_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 const IG_HTTP_TIMEOUT = 20000;
 const IG_MAX_HTML_BYTES = 5 * 1024 * 1024;
@@ -146,59 +231,39 @@ async function resolveInstagramUrl(url) {
   return { video, image };
 }
 
-// FIX: pehle FastSaver (API key) hi primary tha, aur key na ho to seedha error de kar
-// ruk jata tha ("FASTSAVER_API_KEY lagayein") — kisi bhi key ke bina .song/.video bilkul
-// kaam nahi karte the. Ab ulta kar diya: pure-code (youtubei.js, koi key nahi chahiye)
-// tareeqa hi DEFAULT/primary hai. FastSaver ab sirf ek optional bonus hai — agar kabhi
-// FASTSAVER_API_KEY set ho to usay pehle try karte hain (thoda zyada reliable/fast hai),
-// warna seedha code-only tareeqe se chalta hai, koi key maange bina.
-const fastsaver = require('../lib/fastsaver');
-
-async function downloadAudioSmart(videoId, titleHint) {
-  if (!videoId) throw new Error('Koi video nahi mila, doosra naam ya link try karein.');
-  if (fastsaver.hasKeys()) {
-    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    try {
-      const link = await fastsaver.fetchAudioLink(ytUrl);
-      let buffer = null;
-      try { buffer = await fastsaver.downloadAudioBuffer(link); }
-      catch (e) { console.warn('[SONG] audio file download fail, link se bhejenge:', e.message); }
-      return { buffer, url: link, title: titleHint, durationSec: 0 };
-    } catch (fsErr) {
-      console.warn('[SONG] FastSaver fail, code-only tareeqe par switch:', fsErr.message);
-    }
-  }
-  const r = await downloadAudio(videoId);
-  return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
-}
-
+// ================= HELPERS =================
 const NOT_READY_MSG = '❌ Is feature ke liye "youtubei.js" package abhi deploy nahi hui. package.json update karke dobara deploy karein.';
-const MAX_DURATION_SEC = 15 * 60; // 15 minute — Heroku/WhatsApp par bohot lambi file bhejna mushkil hota hai
+const MAX_DURATION_SEC = 15 * 60;
+const AUDIO_LIMIT_BYTES = 16 * 1024 * 1024; // WhatsApp audio limit 16MB
 
-// ---- Code-only (youtubei.js) default, FastSaver (agar key ho) bonus — sab commands isi ko use karte hain ----
-async function downloadMediaSmart(videoId, titleHint, format) {
-  if (!videoId) throw new Error('Koi video nahi mila, doosra naam ya link try karein.');
-  const fallback = format === 'video' ? downloadVideo : downloadAudio;
-  if (fastsaver.hasKeys()) {
-    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    const maxBytes = format === 'video' ? fastsaver.MAX_VIDEO_BYTES : fastsaver.MAX_AUDIO_BYTES;
-    try {
-      // FastSaver video ke liye quality format chahta hai (audio, 144p ... 2160p). Default 480p, FASTSAVER_VIDEO_QUALITY se badal sakte hain.
-      const apiFormat = format === 'video' ? (process.env.FASTSAVER_VIDEO_QUALITY || '480p') : 'audio';
-      const link = await fastsaver.fetchMediaLink(ytUrl, apiFormat);
-      let buffer = null;
-      try { buffer = await fastsaver.downloadMediaBuffer(link, maxBytes); }
-      catch (e) { console.warn(`[${format.toUpperCase()}] file download fail, link se bhejenge:`, e.message); }
-      return { buffer, url: link, title: titleHint, durationSec: 0 };
-    } catch (fsErr) {
-      console.warn(`[${format.toUpperCase()}] FastSaver fail, code-only tareeqe par switch:`, fsErr.message);
-    }
+function youtubeHint(msg) {
+  if (!/login|not a bot|sign in/i.test(String(msg || ''))) return '';
+  if (process.env.YOUTUBE_COOKIE) {
+    return '\n\n_YOUTUBE_COOKIE lagi hai lekin YouTube ab bhi login maang raha hai. Cookie expire ya ghalat ho sakti hai._';
   }
-  const r = await fallback(videoId);
-  return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
+  return '\n\n_Server ka IP YouTube ko bot jaisa lag raha hai. Owner: YOUTUBE_COOKIE Config Var mein logged-in account ki cookie dalein._';
 }
 
-// .play / .naat: .song jaisa hi (naat ke liye naam ke peeche "naat" lagta hai, link ho to nahi)
+// Audio bhejne ka helper — 16MB se bari ho to document ke taur par
+async function sendAudioSmart(ctx, buffer, title) {
+  const fileName = `${(title || 'audio').slice(0, 60)}.m4a`;
+  if (buffer.length > AUDIO_LIMIT_BYTES) {
+    await ctx.sock.sendMessage(ctx.from, {
+      document: buffer,
+      mimetype: 'audio/mp4',
+      fileName,
+      caption: `📄 *${title || 'Audio'}*\n_(File 16MB se bari hai, is liye document ke taur par bheji gayi hai)_`,
+    }, { quoted: ctx.msg });
+  } else {
+    await ctx.sock.sendMessage(ctx.from, {
+      audio: buffer,
+      mimetype: 'audio/mp4',
+      fileName,
+    }, { quoted: ctx.msg });
+  }
+}
+
+// ================= COMMANDS =================
 async function songLike(ctx, suffix) {
   const text = ctx.text || '';
   const isLink = /youtu/i.test(text);
@@ -209,15 +274,14 @@ async function songLike(ctx, suffix) {
 
 async function videoCmd(ctx) {
   if (!ctx.text) return ctx.reply(`Usage: *${ctx.prefix}video <naam ya YouTube link>*`);
-  if (!Innertube) return ctx.reply(NOT_READY_MSG);
+  if (!Innertube && !ytScraper) return ctx.reply(NOT_READY_MSG);
   await ctx.react('🎬');
   try {
     const found = await resolveVideoId(ctx.text);
     if (!found) return ctx.reply('❌ Koi result nahi mila, doosra naam ya link try karein.');
     const got = await dlLimit(() => withTimeout(downloadMediaSmart(found.id, found.title, 'video'), DL_TIMEOUT_MS, 'Video download'));
-    const media = got.buffer ? { video: got.buffer } : { video: { url: got.url } };
     await ctx.sock.sendMessage(ctx.from, {
-      ...media,
+      video: got.buffer,
       mimetype: 'video/mp4',
       caption: (got.title || found.title || '').slice(0, 200),
     }, { quoted: ctx.msg });
@@ -238,13 +302,11 @@ const commands = [
       if (!ctx.text || !ctx.text.includes('tiktok.com')) {
         return ctx.reply(`Please provide a valid TikTok link.\nExample: *${ctx.prefix}tiktok https://vm.tiktok.com/xxxxxx*`);
       }
-
       await ctx.react('⏳');
       try {
         const apiUrl = `https://api.tiklydown.eu.org/api/download?url=${encodeURIComponent(ctx.text)}`;
         const res = await axios.get(apiUrl, { timeout: 12000 });
         const videoUrl = res.data?.video?.noWatermark || res.data?.video?.watermark;
-
         if (videoUrl) {
           await ctx.sock.sendMessage(ctx.from, {
             video: { url: videoUrl },
@@ -265,10 +327,8 @@ const commands = [
     description: 'Download audio from YouTube (link ya naam se search)',
     category: 'downloader',
     async execute(ctx) {
-      if (!ctx.text) {
-        return ctx.reply(`Usage: *${ctx.prefix}song <naam ya YouTube link>*`);
-      }
-      if (!Innertube) return ctx.reply(NOT_READY_MSG);
+      if (!ctx.text) return ctx.reply(`Usage: *${ctx.prefix}song <naam ya YouTube link>*`);
+      if (!Innertube && !ytScraper) return ctx.reply(NOT_READY_MSG);
 
       await ctx.react('🎵');
       try {
@@ -280,19 +340,12 @@ const commands = [
           return ctx.reply(`❌ *${got.title}* 15 minute se lamba hai, chhota gaana try karein.`);
         }
 
-        const media = got.buffer ? { audio: got.buffer } : { audio: { url: got.url } };
-        await ctx.sock.sendMessage(ctx.from, {
-          ...media,
-          mimetype: 'audio/mp4',
-          fileName: `${(got.title || found.title || 'audio').slice(0, 60)}.m4a`,
-        }, { quoted: ctx.msg });
+        await sendAudioSmart(ctx, got.buffer, got.title || found.title || 'audio');
         await ctx.react('✅');
       } catch (err) {
         console.error('[YTMP3] error:', err.message);
-        const found2 = await resolveVideoId(ctx.text).catch(() => null);
-        const vidInfo = found2 ? ` (video: ${found2.title || found2.id} — https://youtu.be/${found2.id})` : '';
         const hint = youtubeHint(err.message);
-        await ctx.reply(`❌ Audio download nahi ho saka: ${err.message}${vidInfo}${hint}`);
+        await ctx.reply(`❌ Audio download nahi ho saka: ${err.message}${hint}`);
       }
     }
   },
@@ -302,32 +355,28 @@ const commands = [
     description: 'Download video from YouTube (link ya naam se search)',
     category: 'downloader',
     async execute(ctx) {
-      if (!ctx.text) {
-        return ctx.reply(`Usage: *${ctx.prefix}video <naam ya YouTube link>*`);
-      }
-      if (!Innertube) return ctx.reply(NOT_READY_MSG);
+      if (!ctx.text) return ctx.reply(`Usage: *${ctx.prefix}video <naam ya YouTube link>*`);
+      if (!Innertube && !ytScraper) return ctx.reply(NOT_READY_MSG);
 
       await ctx.react('🎬');
       try {
         const found = await resolveVideoId(ctx.text);
         if (!found) return ctx.reply('❌ Koi result nahi mila, doosra naam ya link try karein.');
 
-        const { buffer, title, durationSec } = await dlLimit(() => withTimeout(downloadVideo(found.id), DL_TIMEOUT_MS, 'Video download'));
-        if (durationSec > MAX_DURATION_SEC) {
-          return ctx.reply(`❌ *${title}* 15 minute se lamba hai, chhoti video try karein.`);
+        const got = await dlLimit(() => withTimeout(downloadMediaSmart(found.id, found.title, 'video'), DL_TIMEOUT_MS, 'Video download'));
+        if (got.durationSec > MAX_DURATION_SEC) {
+          return ctx.reply(`❌ *${got.title}* 15 minute se lamba hai, chhoti video try karein.`);
         }
 
         await ctx.sock.sendMessage(ctx.from, {
-          video: buffer,
-          caption: `🎬 *${title || 'YouTube Video'}*`,
+          video: got.buffer,
+          caption: `🎬 *${got.title || 'YouTube Video'}*`,
         }, { quoted: ctx.msg });
         await ctx.react('✅');
       } catch (err) {
         console.error('[YTMP4] error:', err.message);
-        const found2 = await resolveVideoId(ctx.text).catch(() => null);
-        const vidInfo = found2 ? ` (video: ${found2.title || found2.id} — https://youtu.be/${found2.id})` : '';
         const hint = youtubeHint(err.message);
-        await ctx.reply(`❌ Video download nahi ho saka: ${err.message}${vidInfo}${hint}`);
+        await ctx.reply(`❌ Video download nahi ho saka: ${err.message}${hint}`);
       }
     }
   },
@@ -351,7 +400,7 @@ const commands = [
         await ctx.react('✅');
       } catch (err) {
         console.error('[IG] error:', err.message);
-        await ctx.reply(`❌ Instagram download nahi ho saka: ${err.message}\n_Free scrape-based tareeqa hai — Instagram apna page format badal de to ye toot sakta hai, aur private posts kabhi nahi milenge._`);
+        await ctx.reply(`❌ Instagram download nahi ho saka: ${err.message}\n_Free scrape-based tareeqa hai — Instagram apna page format badal de to ye toot sakta hai._`);
       }
     }
   },
@@ -372,7 +421,7 @@ const commands = [
   {
     name: 'video',
     aliases: ['ytvideo'],
-    description: 'YouTube video naam ya link se bhejta hai (FastSaver)',
+    description: 'YouTube video naam ya link se bhejta hai',
     category: 'downloader',
     async execute(ctx) { return videoCmd(ctx); },
   },
