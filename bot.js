@@ -811,7 +811,7 @@ class BotManager {
         const cmd = registry.find(trigger);
         if (!cmd) return;
 
-               const senderDigits = senderDigits0; // asli phone number (upar senderPN se)
+                     const senderDigits = senderDigits0; // asli phone number (upar senderPN se)
         const isOwner = isMe || config.isOwnerNumber(senderDigits);
         const isInstanceOwnerCheck = isMe || senderDigits === botNumber || inList(instanceSettings.sudoList);
 
