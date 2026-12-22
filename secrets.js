@@ -63,7 +63,7 @@ module.exports = {
   FASTSAVER_API_KEY_6: '',
   FASTSAVER_API_KEY_7: '',
   FASTSAVER_API_KEY_8: '',
-  FASTSAVER_API_KEY_9: 'fs_sk_3g8w5q8j0b8y4q1h2l5u9t7o5v7r',
+  FASTSAVER_API_KEY_9: '',
   FASTSAVER_API_KEY_10: '',
 
   // Agar .ai / chatbot feature OpenAI use karta hai
