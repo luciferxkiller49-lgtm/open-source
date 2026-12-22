@@ -68,35 +68,16 @@ function cookiePath() {
   return null;
 }
 
-// Deno runtime detect karo — buildpack ke baad PATH mein hoga
-function denoRuntimeArg() {
-  const candidates = [
-    '/app/.deno/bin/deno',
-    '/app/.heroku/deno/bin/deno',
-    '/usr/local/bin/deno',
-    '/bin/deno',
-  ];
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return `deno:${p}`;
-  }
-  return 'deno'; // fallback — PATH se dhund lega
-}
-
 async function downloadAudio(videoId) {
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const ck = cookiePath();
   const stamp = Date.now();
   const outPattern = `/tmp/audio_${stamp}.%(ext)s`;
-  const deno = denoRuntimeArg();
 
   const opts = {
     format: 'bestaudio/best',
     output: outPattern,
-    addArgs: [
-      '--extractor-args', 'youtube:player_client=android,ios',
-      '--js-runtimes', deno,
-      '--no-playlist',
-    ],
+    jsRuntime: 'deno',
   };
   if (ck) opts.cookies = ck;
 
@@ -115,16 +96,11 @@ async function downloadVideo(videoId) {
   const ck = cookiePath();
   const stamp = Date.now();
   const outPattern = `/tmp/video_${stamp}.%(ext)s`;
-  const deno = denoRuntimeArg();
 
   const opts = {
     format: 'bestvideo+bestaudio/best',
     output: outPattern,
-    addArgs: [
-      '--extractor-args', 'youtube:player_client=android,ios',
-      '--js-runtimes', deno,
-      '--no-playlist',
-    ],
+    jsRuntime: 'deno',
   };
   if (ck) opts.cookies = ck;
 
@@ -412,4 +388,4 @@ const commands = [
   },
 ];
 
-module.exports = commands;s
+module.exports = commands;
