@@ -1,6 +1,10 @@
 const axios = require('axios');
 const { Readable } = require('node:stream');
 const { createLimiter } = require('../lib/limiter');
+const { YtDlp } = require('ytdlp-nodejs');
+const fs = require('fs');
+
+const ytdlp = new YtDlp();
 
 // ================= LIMITER =================
 const dlLimit = createLimiter(parseInt(process.env.DL_CONCURRENCY || '2', 10));
@@ -13,7 +17,7 @@ function withTimeout(promise, ms, label) {
   ]).finally(() => clearTimeout(t));
 }
 
-// ================= YOUTUBEI.JS (Primary) =================
+// ================= YOUTUBEI.JS (search ke liye) =================
 let Innertube = null;
 try {
   ({ Innertube } = require('youtubei.js'));
@@ -57,83 +61,77 @@ async function resolveVideoId(query) {
   return { id: first.id, title: first.title?.text || first.title };
 }
 
-async function downloadAudioYTI(videoId) {
-  const yt = await getYtClient();
-  const info = await getInfoWithFallback(yt, videoId);
-  const stream = await info.download({ type: 'audio', quality: 'best' });
-  const nodeStream = Readable.fromWeb(stream);
-  const chunks = [];
-  for await (const chunk of nodeStream) chunks.push(chunk);
-  return {
-    buffer: Buffer.concat(chunks),
-    title: info.basic_info?.title || 'audio',
-    durationSec: Number(info.basic_info?.duration || 0),
+// ================= YT-DLP (download) =================
+function cookiePath() {
+  if (fs.existsSync('/app/cookies.txt')) return '/app/cookies.txt';
+  if (fs.existsSync('/tmp/cookies.txt')) return '/tmp/cookies.txt';
+  return null;
+}
+
+async function downloadAudio(videoId) {
+  const url = `https://www.youtube.com/watch?v=${videoId}`;
+  const ck = cookiePath();
+  const stamp = Date.now();
+  const outPattern = `/tmp/audio_${stamp}.%(ext)s`;
+
+  const opts = {
+    format: 'bestaudio',
+    extractorArgs: 'youtube:player_client=android,tv,ios,web_safari',
+    output: outPattern,
   };
+  if (ck) opts.cookies = ck;
+
+  await ytdlp.downloadAsync(url, opts);
+
+  const files = fs.readdirSync('/tmp').filter((f) => f.startsWith(`audio_${stamp}`));
+  if (!files.length) throw new Error('yt-dlp ne koi audio file download nahi ki');
+  const buffer = fs.readFileSync(`/tmp/${files[0]}`);
+  try { fs.unlinkSync(`/tmp/${files[0]}`); } catch (e) {}
+
+  return { buffer, title: 'audio', durationSec: 0 };
 }
 
-async function downloadVideoYTI(videoId) {
-  const yt = await getYtClient();
-  const info = await getInfoWithFallback(yt, videoId);
-  const stream = await info.download({ type: 'video+audio', quality: 'bestefficiency' });
-  const nodeStream = Readable.fromWeb(stream);
-  const chunks = [];
-  for await (const chunk of nodeStream) chunks.push(chunk);
-  return {
-    buffer: Buffer.concat(chunks),
-    title: info.basic_info?.title || 'video',
-    durationSec: Number(info.basic_info?.duration || 0),
+async function downloadVideo(videoId) {
+  const url = `https://www.youtube.com/watch?v=${videoId}`;
+  const ck = cookiePath();
+  const stamp = Date.now();
+  const outPattern = `/tmp/video_${stamp}.%(ext)s`;
+
+  const opts = {
+    format: 'bestvideo+bestaudio/best',
+    extractorArgs: 'youtube:player_client=android,tv,ios,web_safari',
+    output: outPattern,
   };
+  if (ck) opts.cookies = ck;
+
+  await ytdlp.downloadAsync(url, opts);
+
+  const files = fs.readdirSync('/tmp').filter((f) => f.startsWith(`video_${stamp}`));
+  if (!files.length) throw new Error('yt-dlp ne koi video file download nahi ki');
+  const buffer = fs.readFileSync(`/tmp/${files[0]}`);
+  try { fs.unlinkSync(`/tmp/${files[0]}`); } catch (e) {}
+
+  return { buffer, title: 'video', durationSec: 0 };
 }
 
-// ================= CHAMA-YT-SCRAPER (Fallback 1) =================
-let ytScraper = null;
-try {
-  ytScraper = require('chama-yt-scraper');
-} catch (e) {
-  console.warn('[SCRAPER] chama-yt-scraper installed nahi hai — fallback band.');
-}
-
-async function downloadAudioScraper(videoId) {
-  if (!ytScraper) throw new Error('chama-yt-scraper available nahi');
-  const res = await ytScraper.download(`https://www.youtube.com/watch?v=${videoId}`);
-  if (!res?.status || !res.data?.downloads?.length) {
-    throw new Error('Scraper se koi audio link nahi mila');
-  }
-  const audioDl = res.data.downloads.find((d) => /mp3|m4a|audio/i.test(d.format || '')) || res.data.downloads[0];
-  const r = await axios.get(audioDl.url, { responseType: 'arraybuffer', timeout: 60000, maxContentLength: 30 * 1024 * 1024 });
-  return {
-    buffer: Buffer.from(r.data),
-    title: res.data.title || 'audio',
-    durationSec: 0,
-  };
-}
-
-async function downloadVideoScraper(videoId) {
-  if (!ytScraper) throw new Error('chama-yt-scraper available nahi');
-  const res = await ytScraper.download(`https://www.youtube.com/watch?v=${videoId}`);
-  if (!res?.status || !res.data?.downloads?.length) {
-    throw new Error('Scraper se koi video link nahi mila');
-  }
-  const videoDl = res.data.downloads.find((d) => /mp4|video/i.test(d.format || '')) || res.data.downloads[0];
-  const r = await axios.get(videoDl.url, { responseType: 'arraybuffer', timeout: 120000, maxContentLength: 60 * 1024 * 1024 });
-  return {
-    buffer: Buffer.from(r.data),
-    title: res.data.title || 'video',
-    durationSec: 0,
-  };
-}
-
-// ================= FASTSAVER (Fallback 2) =================
+// ================= FASTSAVER (optional fallback) =================
 const fastsaver = require('../lib/fastsaver');
 
-// ================= FALLBACK CHAIN =================
-// Order: FastSaver (agar key ho) → youtubei.js → chama-yt-scraper
+// ================= SMART DOWNLOAD =================
 async function downloadAudioSmart(videoId, titleHint) {
   if (!videoId) throw new Error('Koi video nahi mila, doosra naam ya link try karein.');
-  const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
-  // 1. FastSaver (agar key ho)
+  // 1. yt-dlp (primary)
+  try {
+    const r = await downloadAudio(videoId);
+    return { buffer: r.buffer, url: null, title: titleHint || r.title, durationSec: r.durationSec };
+  } catch (e) {
+    console.error('[SONG] yt-dlp fail:', e.message);
+  }
+
+  // 2. FastSaver (agar key ho)
   if (fastsaver.hasKeys()) {
+    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
     try {
       const link = await fastsaver.fetchAudioLink(ytUrl);
       let buffer = null;
@@ -145,31 +143,21 @@ async function downloadAudioSmart(videoId, titleHint) {
     }
   }
 
-  // 2. youtubei.js
-  try {
-    const r = await downloadAudioYTI(videoId);
-    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
-  } catch (ytiErr) {
-    console.warn('[SONG] youtubei.js fail:', ytiErr.message);
-  }
-
-  // 3. chama-yt-scraper
-  try {
-    const r = await downloadAudioScraper(videoId);
-    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
-  } catch (scrErr) {
-    console.warn('[SONG] scraper fail:', scrErr.message);
-  }
-
-  throw new Error('Tamam downloaders fail ho gaye (FastSaver, youtubei.js, scraper).');
+  throw new Error('Tamam downloaders fail ho gaye (yt-dlp, FastSaver).');
 }
 
 async function downloadMediaSmart(videoId, titleHint, format) {
   if (!videoId) throw new Error('Koi video nahi mila, doosra naam ya link try karein.');
-  const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
-  // 1. FastSaver
+  try {
+    const r = format === 'video' ? await downloadVideo(videoId) : await downloadAudio(videoId);
+    return { buffer: r.buffer, url: null, title: titleHint || r.title, durationSec: r.durationSec };
+  } catch (e) {
+    console.error(`[${format.toUpperCase()}] yt-dlp fail:`, e.message);
+  }
+
   if (fastsaver.hasKeys()) {
+    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
     const maxBytes = format === 'video' ? fastsaver.MAX_VIDEO_BYTES : fastsaver.MAX_AUDIO_BYTES;
     try {
       const apiFormat = format === 'video' ? (process.env.FASTSAVER_VIDEO_QUALITY || '480p') : 'audio';
@@ -183,23 +171,7 @@ async function downloadMediaSmart(videoId, titleHint, format) {
     }
   }
 
-  // 2. youtubei.js
-  try {
-    const r = format === 'video' ? await downloadVideoYTI(videoId) : await downloadAudioYTI(videoId);
-    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
-  } catch (ytiErr) {
-    console.warn(`[${format.toUpperCase()}] youtubei.js fail:`, ytiErr.message);
-  }
-
-  // 3. chama-yt-scraper
-  try {
-    const r = format === 'video' ? await downloadVideoScraper(videoId) : await downloadAudioScraper(videoId);
-    return { buffer: r.buffer, url: null, title: r.title, durationSec: r.durationSec };
-  } catch (scrErr) {
-    console.warn(`[${format.toUpperCase()}] scraper fail:`, scrErr.message);
-  }
-
-  throw new Error('Tamam downloaders fail ho gaye (FastSaver, youtubei.js, scraper).');
+  throw new Error('Tamam downloaders fail ho gaye (yt-dlp, FastSaver).');
 }
 
 // ================= INSTAGRAM =================
@@ -234,17 +206,13 @@ async function resolveInstagramUrl(url) {
 // ================= HELPERS =================
 const NOT_READY_MSG = '❌ Is feature ke liye "youtubei.js" package abhi deploy nahi hui. package.json update karke dobara deploy karein.';
 const MAX_DURATION_SEC = 15 * 60;
-const AUDIO_LIMIT_BYTES = 16 * 1024 * 1024; // WhatsApp audio limit 16MB
+const AUDIO_LIMIT_BYTES = 16 * 1024 * 1024;
 
 function youtubeHint(msg) {
   if (!/login|not a bot|sign in/i.test(String(msg || ''))) return '';
-  if (process.env.YOUTUBE_COOKIE) {
-    return '\n\n_YOUTUBE_COOKIE lagi hai lekin YouTube ab bhi login maang raha hai. Cookie expire ya ghalat ho sakti hai._';
-  }
-  return '\n\n_Server ka IP YouTube ko bot jaisa lag raha hai. Owner: YOUTUBE_COOKIE Config Var mein logged-in account ki cookie dalein._';
+  return '\n\n_yt-dlp download fail ho raha hai. Logs check karein._';
 }
 
-// Audio bhejne ka helper — 16MB se bari ho to document ke taur par
 async function sendAudioSmart(ctx, buffer, title) {
   const fileName = `${(title || 'audio').slice(0, 60)}.m4a`;
   if (buffer.length > AUDIO_LIMIT_BYTES) {
@@ -274,7 +242,6 @@ async function songLike(ctx, suffix) {
 
 async function videoCmd(ctx) {
   if (!ctx.text) return ctx.reply(`Usage: *${ctx.prefix}video <naam ya YouTube link>*`);
-  if (!Innertube && !ytScraper) return ctx.reply(NOT_READY_MSG);
   await ctx.react('🎬');
   try {
     const found = await resolveVideoId(ctx.text);
@@ -328,8 +295,6 @@ const commands = [
     category: 'downloader',
     async execute(ctx) {
       if (!ctx.text) return ctx.reply(`Usage: *${ctx.prefix}song <naam ya YouTube link>*`);
-      if (!Innertube && !ytScraper) return ctx.reply(NOT_READY_MSG);
-
       await ctx.react('🎵');
       try {
         const found = await resolveVideoId(ctx.text);
@@ -356,8 +321,6 @@ const commands = [
     category: 'downloader',
     async execute(ctx) {
       if (!ctx.text) return ctx.reply(`Usage: *${ctx.prefix}video <naam ya YouTube link>*`);
-      if (!Innertube && !ytScraper) return ctx.reply(NOT_READY_MSG);
-
       await ctx.react('🎬');
       try {
         const found = await resolveVideoId(ctx.text);
