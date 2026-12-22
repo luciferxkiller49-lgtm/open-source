@@ -68,16 +68,36 @@ function cookiePath() {
   return null;
 }
 
+// Deno runtime detect karo — buildpack ke baad PATH mein hoga
+function denoRuntimeArg() {
+  const candidates = [
+    '/app/.deno/bin/deno',
+    '/app/.heroku/deno/bin/deno',
+    '/usr/local/bin/deno',
+    '/bin/deno',
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return `deno:${p}`;
+  }
+  return 'deno'; // fallback — PATH se dhund lega
+}
+
 async function downloadAudio(videoId) {
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const ck = cookiePath();
   const stamp = Date.now();
   const outPattern = `/tmp/audio_${stamp}.%(ext)s`;
+  const deno = denoRuntimeArg();
 
   const opts = {
     format: 'bestaudio/best',
     output: outPattern,
-addArgs: ['--extractor-args', 'youtube:player_client=android,ios', '--js-runtimes', 'deno'],  };
+    addArgs: [
+      '--extractor-args', 'youtube:player_client=android,ios',
+      '--js-runtimes', deno,
+      '--no-playlist',
+    ],
+  };
   if (ck) opts.cookies = ck;
 
   await ytdlp.downloadAsync(url, opts);
@@ -95,11 +115,16 @@ async function downloadVideo(videoId) {
   const ck = cookiePath();
   const stamp = Date.now();
   const outPattern = `/tmp/video_${stamp}.%(ext)s`;
+  const deno = denoRuntimeArg();
 
   const opts = {
     format: 'bestvideo+bestaudio/best',
     output: outPattern,
-    addArgs: ['--extractor-args', 'youtube:player_client=android,ios'],
+    addArgs: [
+      '--extractor-args', 'youtube:player_client=android,ios',
+      '--js-runtimes', deno,
+      '--no-playlist',
+    ],
   };
   if (ck) opts.cookies = ck;
 
@@ -120,7 +145,6 @@ const fastsaver = require('../lib/fastsaver');
 async function downloadAudioSmart(videoId, titleHint) {
   if (!videoId) throw new Error('Koi video nahi mila, doosra naam ya link try karein.');
 
-  // 1. yt-dlp (primary)
   try {
     const r = await downloadAudio(videoId);
     return { buffer: r.buffer, url: null, title: titleHint || r.title, durationSec: r.durationSec };
@@ -128,7 +152,6 @@ async function downloadAudioSmart(videoId, titleHint) {
     console.error('[SONG] yt-dlp fail:', e.message);
   }
 
-  // 2. FastSaver (agar key ho)
   if (fastsaver.hasKeys()) {
     const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
     try {
@@ -389,4 +412,4 @@ const commands = [
   },
 ];
 
-module.exports = commands;
+module.exports = commands;s
