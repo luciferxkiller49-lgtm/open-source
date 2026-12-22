@@ -4,19 +4,6 @@ const { createLimiter } = require('../lib/limiter');
 const { YtDlp } = require('ytdlp-nodejs');
 const fs = require('fs');
 
-// ================= DENO PATH FIX =================
-const denoDirs = ['/app/.deno/bin', '/app/.heroku/deno/bin', '/usr/local/bin', '/bin'];
-for (const dir of denoDirs) {
-  if (fs.existsSync(dir) && !process.env.PATH.includes(dir)) {
-    process.env.PATH = `${dir}:${process.env.PATH}`;
-    console.log(`[DENO] PATH mein add kiya: ${dir}`);
-  }
-}
-let DENO_BIN = 'deno';
-for (const p of ['/app/.deno/bin/deno', '/app/.heroku/deno/bin/deno', '/usr/local/bin/deno', '/bin/deno']) {
-  if (fs.existsSync(p)) { DENO_BIN = p; console.log(`[DENO] mil gaya: ${p}`); break; }
-}
-
 const ytdlp = new YtDlp();
 
 // ================= LIMITER =================
@@ -66,7 +53,6 @@ function cookiePath() {
   return null;
 }
 
-// Audio: WhatsApp-compatible (m4a/AAC)
 async function downloadAudio(videoId) {
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const ck = cookiePath();
@@ -76,9 +62,9 @@ async function downloadAudio(videoId) {
   const opts = {
     format: 'bestaudio[ext=m4a]/bestaudio/best',
     output: outPattern,
+    jsRuntime: 'node',
     addArgs: [
       '--extractor-args', 'youtube:player_client=android,ios',
-      '--js-runtimes', `deno:${DENO_BIN}`,
       '--no-playlist',
       '--merge-output-format', 'mp4',
     ],
@@ -95,7 +81,6 @@ async function downloadAudio(videoId) {
   return { buffer, title: 'audio', durationSec: 0 };
 }
 
-// Video: WhatsApp-compatible (H.264 + AAC, MP4)
 async function downloadVideo(videoId) {
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const ck = cookiePath();
@@ -105,9 +90,9 @@ async function downloadVideo(videoId) {
   const opts = {
     format: 'bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
     output: outPattern,
+    jsRuntime: 'node',
     addArgs: [
       '--extractor-args', 'youtube:player_client=android,ios',
-      '--js-runtimes', `deno:${DENO_BIN}`,
       '--no-playlist',
       '--merge-output-format', 'mp4',
     ],
