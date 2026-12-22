@@ -3,10 +3,8 @@ const { Readable } = require('node:stream');
 const { createLimiter } = require('../lib/limiter');
 const { YtDlp } = require('ytdlp-nodejs');
 const fs = require('fs');
-const path = require('path');
 
 // ================= DENO PATH FIX =================
-// Deno buildpack ne Deno install kiya hai — usay PATH mein daalo taake yt-dlp dhundh sake
 const denoDirs = ['/app/.deno/bin', '/app/.heroku/deno/bin', '/usr/local/bin', '/bin'];
 for (const dir of denoDirs) {
   if (fs.existsSync(dir) && !process.env.PATH.includes(dir)) {
@@ -14,7 +12,6 @@ for (const dir of denoDirs) {
     console.log(`[DENO] PATH mein add kiya: ${dir}`);
   }
 }
-// Deno ka exact path dhundo
 let DENO_BIN = 'deno';
 for (const p of ['/app/.deno/bin/deno', '/app/.heroku/deno/bin/deno', '/usr/local/bin/deno', '/bin/deno']) {
   if (fs.existsSync(p)) { DENO_BIN = p; console.log(`[DENO] mil gaya: ${p}`); break; }
@@ -69,6 +66,7 @@ function cookiePath() {
   return null;
 }
 
+// Audio: WhatsApp-compatible (m4a/AAC)
 async function downloadAudio(videoId) {
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const ck = cookiePath();
@@ -76,12 +74,13 @@ async function downloadAudio(videoId) {
   const outPattern = `/tmp/audio_${stamp}.%(ext)s`;
 
   const opts = {
-    format: 'bestaudio/best',
+    format: 'bestaudio[ext=m4a]/bestaudio/best',
     output: outPattern,
     addArgs: [
       '--extractor-args', 'youtube:player_client=android,ios',
       '--js-runtimes', `deno:${DENO_BIN}`,
       '--no-playlist',
+      '--merge-output-format', 'mp4',
     ],
   };
   if (ck) opts.cookies = ck;
@@ -96,6 +95,7 @@ async function downloadAudio(videoId) {
   return { buffer, title: 'audio', durationSec: 0 };
 }
 
+// Video: WhatsApp-compatible (H.264 + AAC, MP4)
 async function downloadVideo(videoId) {
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const ck = cookiePath();
@@ -103,12 +103,13 @@ async function downloadVideo(videoId) {
   const outPattern = `/tmp/video_${stamp}.%(ext)s`;
 
   const opts = {
-    format: 'bestvideo+bestaudio/best',
+    format: 'bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
     output: outPattern,
     addArgs: [
       '--extractor-args', 'youtube:player_client=android,ios',
       '--js-runtimes', `deno:${DENO_BIN}`,
       '--no-playlist',
+      '--merge-output-format', 'mp4',
     ],
   };
   if (ck) opts.cookies = ck;
