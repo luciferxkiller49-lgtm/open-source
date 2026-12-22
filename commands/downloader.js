@@ -3,6 +3,22 @@ const { Readable } = require('node:stream');
 const { createLimiter } = require('../lib/limiter');
 const { YtDlp } = require('ytdlp-nodejs');
 const fs = require('fs');
+const path = require('path');
+
+// ================= DENO PATH FIX =================
+// Deno buildpack ne Deno install kiya hai — usay PATH mein daalo taake yt-dlp dhundh sake
+const denoDirs = ['/app/.deno/bin', '/app/.heroku/deno/bin', '/usr/local/bin', '/bin'];
+for (const dir of denoDirs) {
+  if (fs.existsSync(dir) && !process.env.PATH.includes(dir)) {
+    process.env.PATH = `${dir}:${process.env.PATH}`;
+    console.log(`[DENO] PATH mein add kiya: ${dir}`);
+  }
+}
+// Deno ka exact path dhundo
+let DENO_BIN = 'deno';
+for (const p of ['/app/.deno/bin/deno', '/app/.heroku/deno/bin/deno', '/usr/local/bin/deno', '/bin/deno']) {
+  if (fs.existsSync(p)) { DENO_BIN = p; console.log(`[DENO] mil gaya: ${p}`); break; }
+}
 
 const ytdlp = new YtDlp();
 
@@ -31,21 +47,6 @@ function getYtClient() {
     ytClientPromise = Innertube.create(cookie ? { cookie } : {});
   }
   return ytClientPromise;
-}
-
-const CLIENT_CHAIN = ['ANDROID', 'TV_EMBEDDED', 'IOS', 'MWEB', 'WEB'];
-
-async function getInfoWithFallback(yt, videoId) {
-  let lastErr;
-  for (const client of CLIENT_CHAIN) {
-    try {
-      return await (client === 'WEB' ? yt.getInfo(videoId) : yt.getInfo(videoId, client));
-    } catch (err) {
-      console.warn(`[YT] ${client} client failed for ${videoId}:`, err.message);
-      lastErr = err;
-    }
-  }
-  throw lastErr;
 }
 
 async function resolveVideoId(query) {
@@ -77,7 +78,11 @@ async function downloadAudio(videoId) {
   const opts = {
     format: 'bestaudio/best',
     output: outPattern,
-    jsRuntime: 'deno',
+    addArgs: [
+      '--extractor-args', 'youtube:player_client=android,ios',
+      '--js-runtimes', `deno:${DENO_BIN}`,
+      '--no-playlist',
+    ],
   };
   if (ck) opts.cookies = ck;
 
@@ -100,7 +105,11 @@ async function downloadVideo(videoId) {
   const opts = {
     format: 'bestvideo+bestaudio/best',
     output: outPattern,
-    jsRuntime: 'deno',
+    addArgs: [
+      '--extractor-args', 'youtube:player_client=android,ios',
+      '--js-runtimes', `deno:${DENO_BIN}`,
+      '--no-playlist',
+    ],
   };
   if (ck) opts.cookies = ck;
 
@@ -202,7 +211,6 @@ async function resolveInstagramUrl(url) {
 }
 
 // ================= HELPERS =================
-const NOT_READY_MSG = '❌ Is feature ke liye "youtubei.js" package abhi deploy nahi hui. package.json update karke dobara deploy karein.';
 const MAX_DURATION_SEC = 15 * 60;
 const AUDIO_LIMIT_BYTES = 16 * 1024 * 1024;
 
