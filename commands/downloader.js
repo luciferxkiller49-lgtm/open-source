@@ -77,8 +77,7 @@ async function downloadAudio(videoId) {
   const opts = {
     format: 'bestaudio/best',
     output: outPattern,
-    addArgs: ['--extractor-args', 'youtube:player_client=android,ios'],
-  };
+addArgs: ['--extractor-args', 'youtube:player_client=android,ios', '--js-runtimes', 'deno'],  };
   if (ck) opts.cookies = ck;
 
   await ytdlp.downloadAsync(url, opts);
