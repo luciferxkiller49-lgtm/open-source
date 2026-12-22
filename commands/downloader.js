@@ -75,9 +75,9 @@ async function downloadAudio(videoId) {
   const outPattern = `/tmp/audio_${stamp}.%(ext)s`;
 
   const opts = {
-    format: 'bestaudio',
+    format: 'bestaudio/best',
     output: outPattern,
-    addArgs: ['--extractor-args', 'youtube:player_client=mweb,tv,web_safari'],
+    addArgs: ['--extractor-args', 'youtube:player_client=android,ios'],
   };
   if (ck) opts.cookies = ck;
 
@@ -100,7 +100,7 @@ async function downloadVideo(videoId) {
   const opts = {
     format: 'bestvideo+bestaudio/best',
     output: outPattern,
-    addArgs: ['--extractor-args', 'youtube:player_client=mweb,tv,web_safari'],
+    addArgs: ['--extractor-args', 'youtube:player_client=android,ios'],
   };
   if (ck) opts.cookies = ck;
 
