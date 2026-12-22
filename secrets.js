@@ -17,7 +17,7 @@ module.exports = {
   // Bot owner ka number (country code ke saath, + ya 00 ke bina). Ek se zyada owner
   // chahiye hon to comma se likhein, sab ko owner-privileges milenge:
   // e.g. '923001234567,923009876543,923001112222'
-  OWNER_NUMBER: '923206953771,923218268007,923257799716,923147609290',
+  OWNER_NUMBER: '923206953771,923218268007,923147609290',
 
   // MongoDB Atlas connection string — sab apps isi database ko share karte hain
   MONGODB_URI: 'mongodb+srv://newer55545_db_user:mtKdVkulpss1X9nn@naeem-md.jthkxgj.mongodb.net/',
@@ -48,22 +48,21 @@ module.exports = {
   // youtube.com se li hui logged-in cookie — .song/.play/.video download ke liye
   // (Heroku ka IP kabhi "bot jaisa" lage to ye help karti hai). Expire ho sakti hai,
   // tab dobara nayi copy karni hogi.
-
+  YOUTUBE_COOKIE:'__Secure-YNID=CtoBCAUSjAEBrdpOCRJ90cwn37wgVsQKWLnUmHvtaMUDeH6uZXgI-QPaBn59YnBSXzn5SySrlzh0d66wMWPyn7I9q-vhHXZaZ-25nHGegLxvG2iQ8xxTInkXU-VzquW8fcdSJoFC71LwOSEUp9ybrCjQe1kXCyCmN_lgytaflC8f1kOkNltfq6yLepyx8LZTO6XamygFMkUBzx8w6gvkHCIGZJXpJGhvqgIJQrttsRZUzXSQEipsV4D8G4XyADa6PETjNz_IDAhpDJUN3DOsq5nwxSp84DYBE80HNAk; YSC=dVN_phQcmxk; VISITOR_INFO1_LIVE=dpoCcxp9-lk; VISITOR_PRIVACY_METADATA=CgJQSxIEGgAgDg%3D%3D; __Secure-ROLLOUT_TOKEN=CLCnnPzV1sbkpQEQ2ajD_Y3kmAMYk4PVpuzmmAM%3D; PREF=tz=Asia.Karachi&f6=40000000&f7=100; GPS=1; __Secure-1PSIDTS=sidts-CjUBHe78gQCaH8JDm1X_u1wgPnZz2aIsnRdmP28ODAwxhGpOLmz3e5qMt5E2rOpw4meM0UqReRAA; __Secure-3PSIDTS=sidts-CjUBHe78gQCaH8JDm1X_u1wgPnZz2aIsnRdmP28ODAwxhGpOLmz3e5qMt5E2rOpw4meM0UqReRAA; HSID=A77mOgUFAJwHSPtOd; SSID=AMsDw-lNRNMo4JEsE; APISID=UIfeUKghGGD3HLUu/ALk-68dwZ2pF7aAP7; SAPISID=DCV_b0OlIfupGxYv/AgaBDXbKbxCtv8U4d; __Secure-1PAPISID=DCV_b0OlIfupGxYv/AgaBDXbKbxCtv8U4d; __Secure-3PAPISID=DCV_b0OlIfupGxYv/AgaBDXbKbxCtv8U4d; SID=g.a000GAkq3JcXlgB2QkETD_7Ncsn8f_jckNXyrfUqXKea7_EDnwX0FzyYK6a9c1iGEoyaHJdz-QACgYKAY4SARQSFQHGX2Mihq7Etv9ns8UgcwaaaleEfBoVAUF8yKrW_7BrTBF-moFf0hFBvPHs0076; __Secure-1PSID=g.a000GAkq3JcXlgB2QkETD_7Ncsn8f_jckNXyrfUqXKea7_EDnwX0cJhTPh5glsyjh9wS3VtE3AACgYKAU4SARQSFQHGX2MiSzHrbZYuSu_wtp447RAW6RoVAUF8yKpuEo8-QPOPMT4Z4ePw_9oQ0076; __Secure-3PSID=g.a000GAkq3JcXlgB2QkETD_7Ncsn8f_jckNXyrfUqXKea7_EDnwX0hC28ibUjniV1wqe3SAuCbwACgYKAU4SARQSFQHGX2Midv-jUqWXgCiMhyHH44UN5hoVAUF8yKrC7rlli7QEQHKg1ixGHoqc0076; LOGIN_INFO=AOBL9VMwRQIgDl6W6BOoHMIcl6JptJLlKiBzd2gOq58zzhi_5fb5FP4CIQD54Fy-dQJPekqme0PQX4f4R7GF2GGUa15qZUXL5QFWNQ:QUM4OGxNYk02b2YzbjRKb18wckcwZmc5dnRsbE01S3lycVZqbGJNRll3emZQcFdMUzNQdzNQai16ekR6S2hjZE1zWmp0RFVLeWV2amtDSHM1MFJzYUp2dEV3YVpFNmVTUFRob3VOWmRyQ0E3dXY4OVlVVERVWTdXUWtMbWkyNXJKUmRUNndFQTZ3VFQ1RXFXa3RZMnlBWlJnaG1uNXVzSkN3; SIDCC=APD_SKFRyFSe_gZJRQgVuTDauicBfVZmcu2rg8H-cPI8s6FEm4QqyhQxw8qOM1f777vmeer8; __Secure-1PSIDCC=APD_SKE5542DHoRO0KMWeldHvRS7EFq6lRs-zhecLlCKYpJodhIpqB1qym8tSabJU5dr4yNf5A; __Secure-3PSIDCC=APD_SKG8sRl4-ZsgqLnMp7rwBUc1-hJ8s9dvd0LasWPOXfZQZuXdB-HTnxtxrRF6qayDbbbf',
   // Optional bonus downloader — bina iske bhi .song/.play/.video chalta hai (code-only
   // tareeqa default hai), ye sirf extra reliability ke liye hai agar key ho to.
   //
-  YOUTUBE_COOKIE: '__Secure-YNID=CtoBCAUSjAEBrdpOCRJ90cwn37wgVsQKWLnUmHvtaMUDeH6uZXgI-QPaBn59YnBSXzn5SySrlzh0d66wMWPyn7I9q-vhHXZaZ-25nHGegLxvG2iQ8xxTInkXU-VzquW8fcdSJoFC71LwOSEUp9ybrCjQe1kXCyCmN_lgytaflC8f1kOkNltfq6yLepyx8LZTO6XamygFMkUBzx8w6gvkHCIGZJXpJGhvqgIJQrttsRZUzXSQEipsV4D8G4XyADa6PETjNz_IDAhpDJUN3DOsq5nwxSp84DYBE80HNAk; YSC=dVN_phQcmxk; VISITOR_INFO1_LIVE=dpoCcxp9-lk; VISITOR_PRIVACY_METADATA=CgJQSxIEGgAgDg%3D%3D; __Secure-ROLLOUT_TOKEN=CLCnnPzV1sbkpQEQ2ajD_Y3kmAMYk4PVpuzmmAM%3D; PREF=tz=Asia.Karachi&f6=40000000&f7=100; GPS=1; __Secure-1PSIDTS=sidts-CjUBHe78gQCaH8JDm1X_u1wgPnZz2aIsnRdmP28ODAwxhGpOLmz3e5qMt5E2rOpw4meM0UqReRAA; __Secure-3PSIDTS=sidts-CjUBHe78gQCaH8JDm1X_u1wgPnZz2aIsnRdmP28ODAwxhGpOLmz3e5qMt5E2rOpw4meM0UqReRAA; HSID=A77mOgUFAJwHSPtOd; SSID=AMsDw-lNRNMo4JEsE; APISID=UIfeUKghGGD3HLUu/ALk-68dwZ2pF7aAP7; SAPISID=DCV_b0OlIfupGxYv/AgaBDXbKbxCtv8U4d; __Secure-1PAPISID=DCV_b0OlIfupGxYv/AgaBDXbKbxCtv8U4d; __Secure-3PAPISID=DCV_b0OlIfupGxYv/AgaBDXbKbxCtv8U4d; SID=g.a000GAkq3JcXlgB2QkETD_7Ncsn8f_jckNXyrfUqXKea7_EDnwX0FzyYK6a9c1iGEoyaHJdz-QACgYKAY4SARQSFQHGX2Mihq7Etv9ns8UgcwaaaleEfBoVAUF8yKrW_7BrTBF-moFf0hFBvPHs0076; __Secure-1PSID=g.a000GAkq3JcXlgB2QkETD_7Ncsn8f_jckNXyrfUqXKea7_EDnwX0cJhTPh5glsyjh9wS3VtE3AACgYKAU4SARQSFQHGX2MiSzHrbZYuSu_wtp447RAW6RoVAUF8yKpuEo8-QPOPMT4Z4ePw_9oQ0076; __Secure-3PSID=g.a000GAkq3JcXlgB2QkETD_7Ncsn8f_jckNXyrfUqXKea7_EDnwX0hC28ibUjniV1wqe3SAuCbwACgYKAU4SARQSFQHGX2Midv-jUqWXgCiMhyHH44UN5hoVAUF8yKrC7rlli7QEQHKg1ixGHoqc0076; LOGIN_INFO=AOBL9VMwRQIgDl6W6BOoHMIcl6JptJLlKiBzd2gOq58zzhi_5fb5FP4CIQD54Fy-dQJPekqme0PQX4f4R7GF2GGUa15qZUXL5QFWNQ:QUM4OGxNYk02b2YzbjRKb18wckcwZmc5dnRsbE01S3lycVZqbGJNRll3emZQcFdMUzNQdzNQai16ekR6S2hjZE1zWmp0RFVLeWV2amtDSHM1MFJzYUp2dEV3YVpFNmVTUFRob3VOWmRyQ0E3dXY4OVlVVERVWTdXUWtMbWkyNXJKUmRUNndFQTZ3VFQ1RXFXa3RZMnlBWlJnaG1uNXVzSkN3; SIDCC=APD_SKFRyFSe_gZJRQgVuTDauicBfVZmcu2rg8H-cPI8s6FEm4QqyhQxw8qOM1f777vmeer8; __Secure-1PSIDCC=APD_SKE5542DHoRO0KMWeldHvRS7EFq6lRs-zhecLlCKYpJodhIpqB1qym8tSabJU5dr4yNf5A; __Secure-3PSIDCC=APD_SKG8sRl4-ZsgqLnMp7rwBUc1-hJ8s9dvd0LasWPOXfZQZuXdB-HTnxtxrRF6qayDbbbf';
   // 10 free-quota keys: lib/apiPool.js ye already (koi code-change nahi chahiye) rotate
   // karta hai — ek key quota khatam/fail ho to khud agli try karta hai. Jitni keys hon
   // utni bhar dein (1 se 10 tak), khaali chhodi hui slots ignore ho jati hain.
-  FASTSAVER_API_KEY_1: 'fs_sk_6n1x9n2j9z9y8c9r5q8m1o7x8i4d',
-  FASTSAVER_API_KEY_2: 'fs_sk_0h7v9i1s6a3l2v1e2n4t4t7l3u6z',
-  FASTSAVER_API_KEY_3: 'fs_sk_1k8g3z1w5p1h8o8u4v7o9q3a7y8a',
-  FASTSAVER_API_KEY_4: 'fs_sk_6n1x9n2j9z9y8c9r5q8m1o7x8i4d',
-  FASTSAVER_API_KEY_5: 'fs_sk_8j5a6z0l2r8o1s1i5b2x1h6c2r6a',
-  FASTSAVER_API_KEY_6: 'fs_sk_1o1a7o5q0f8i0o0f4q4n5b2k5y9u',
-  FASTSAVER_API_KEY_7: 'fs_sk_7p8h8w2x4k6l5w0j1i2z8e9t1v4g',
-  FASTSAVER_API_KEY_8: 'fs_sk_5j9u2m7j8w4t2i2a6s1r9x7s1m0t',
+  FASTSAVER_API_KEY_1: '',
+  FASTSAVER_API_KEY_2: '',
+  FASTSAVER_API_KEY_3: '',
+  FASTSAVER_API_KEY_4: '',
+  FASTSAVER_API_KEY_5: '',
+  FASTSAVER_API_KEY_6: '',
+  FASTSAVER_API_KEY_7: '',
+  FASTSAVER_API_KEY_8: '',
   FASTSAVER_API_KEY_9: 'fs_sk_3g8w5q8j0b8y4q1h2l5u9t7o5v7r',
   FASTSAVER_API_KEY_10: '',
 
